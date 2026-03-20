@@ -3,6 +3,7 @@ import os
 from flask import Flask, jsonify
 from dotenv import load_dotenv
 from app.database import init_db
+from app.routes.coding import coding_bp
 
 load_dotenv()
 
@@ -28,6 +29,7 @@ def create_app(test_config: dict = None) -> Flask:
     from app.routes.availability import availability_bp
     from app.routes.triage import triage_bp
     from app.routes.auth import auth_bp
+    from app.routes.coding import coding_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(patients_bp)
@@ -35,6 +37,7 @@ def create_app(test_config: dict = None) -> Flask:
     app.register_blueprint(appointments_bp)
     app.register_blueprint(availability_bp)
     app.register_blueprint(triage_bp)
+    app.register_blueprint(coding_bp)
 
     @app.route("/health")
     def health():

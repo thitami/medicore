@@ -142,28 +142,50 @@ def update_practitioner(practitioner_id):
     finally:
         db.close()
 
+def _haversine(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    R = 6371  # Earth radius in km
+    lat1, lng1, lat2, lng2 = map(lambda x: x * pi / 180, [lat1, lng1, lat2, lng2])
+    dlat = lat2 - lat1
+    dlng = lng2 - lng1
+    a = (dlat/2)**2 + cos(lat1) * cos(lat2) * (dlng/2)**2
+    return R * 2 * (a**0.5 / (1 - a)**0.5 if a < 1 else 1)
 
 @practitioners_bp.route("/practitioners/nearby", methods=["GET"])
 @require_auth
 def nearby_practitioners():
     try:
-        lat   = float(request.args.get("lat"))
-        lng   = float(request.args.get("lng"))
+        lat    = float(request.args.get("lat"))
+        lng    = float(request.args.get("lng"))
         radius = float(request.args.get("radius", 10))
     except (TypeError, ValueError):
         return json_response({"error": "lat and lng are required and must be numbers"}, 400)
 
     db = SessionLocal()
     try:
-        # Rough bounding box filter — good enough for MVP
         lat_delta = radius / 111.0
         lng_delta = radius / (111.0 * abs(cos(lat * pi / 180)) + 0.0001)
 
         practitioners = db.query(Practitioner).filter(
             Practitioner.latitude.between(lat - lat_delta, lat + lat_delta),
             Practitioner.longitude.between(lng - lng_delta, lng + lng_delta),
+            Practitioner.latitude.isnot(None),
+            Practitioner.longitude.isnot(None),
         ).all()
 
-        return json_response([_to_dict(p) for p in practitioners])
+        # Calculate exact distance for each and sort by nearest
+        results = []
+        for p in practitioners:
+            dist = _haversine(lat, lng, p.latitude, p.longitude)
+            d = _to_dict(p)
+            d["distance_km"] = round(dist, 2)
+            results.append(d)
+
+        results.sort(key=lambda x: x["distance_km"])
+
+        return json_response({
+            "search": {"lat": lat, "lng": lng, "radius_km": radius},
+            "total": len(results),
+            "data": results,
+        })
     finally:
         db.close()
