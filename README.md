@@ -7,10 +7,13 @@ Self-host in minutes with Docker.
 
 - Appointment scheduling with atomic double-booking prevention
 - AI-powered symptom triage via Claude
+- AI-powered ICD-10 medical coding via Claude
 - Practitioner and patient management with automatic geocoding
+- Nearby practitioner search with distance calculation
 - Availability rules and slot generation
 - JWT authentication
 - Paginated list endpoints
+- Mock mode for development without API credits
 - Fully tested
 
 ## Stack
@@ -154,6 +157,35 @@ Triage payload:
 
 Response includes urgency level, possible conditions, red flags, recommended
 specialties, and a plain English recommendation. Powered by Claude.
+
+### Nearby Practitioners
+
+       GET /practitioners/nearby?lat=&lng=&radius=
+
+Returns practitioners within the specified radius, sorted by distance.
+
+Parameters:
+
+       lat       latitude of search center (required)
+       lng       longitude of search center (required)
+       radius    search radius in km (optional, default 10)
+
+Response includes distance_km for each practitioner.
+
+### Medical Coding
+
+       POST /coding/icd10    map clinical description to ICD-10 codes
+
+Payload:
+
+       {
+         "description": "chest pain and shortness of breath",
+         "context": "52 year old male, no prior cardiac history"
+       }
+
+Response includes ICD-10 codes with confidence levels and clinical notes.
+Powered by Claude. Always verify codes with a qualified medical coder before
+use in billing or records.
 
 ## Project Structure
 

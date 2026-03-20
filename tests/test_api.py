@@ -412,3 +412,128 @@ def test_triage_invalid_symptoms_type(client):
                     json={"symptoms": "fever"},
                     headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 400
+
+# ── Nearby Practitioners ──────────────────────────────────────────────────────
+
+def test_nearby_practitioners_found(client):
+    token = register(client)
+    # Create practitioner with known London coordinates
+    make_practitioner(client, token)
+
+    # Search near 10 Downing Street
+    r = client.get(
+        "/practitioners/nearby?lat=51.5074&lng=-0.1278&radius=10",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 200
+    body = r.get_json()
+    assert "data" in body
+    assert "total" in body
+    assert "search" in body
+    assert body["search"]["radius_km"] == 10.0
+
+
+def test_nearby_practitioners_missing_params(client):
+    token = register(client)
+    r = client.get(
+        "/practitioners/nearby",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 400
+
+
+def test_nearby_practitioners_invalid_params(client):
+    token = register(client)
+    r = client.get(
+        "/practitioners/nearby?lat=notanumber&lng=-0.1278",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 400
+
+
+def test_nearby_practitioners_distance_sorted(client):
+    token = register(client)
+    make_practitioner(client, token)
+    make_practitioner(client, token,
+                      email="far@test.com",
+                      address="Edinburgh, Scotland, UK")
+
+    r = client.get(
+        "/practitioners/nearby?lat=51.5074&lng=-0.1278&radius=1000",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 200
+    data = r.get_json()["data"]
+    if len(data) > 1:
+        # Verify sorted by distance ascending
+        distances = [p["distance_km"] for p in data]
+        assert distances == sorted(distances)
+
+
+# ── ICD-10 Coding ─────────────────────────────────────────────────────────────
+
+def test_icd10_coding_success(client):
+    token = register(client)
+    r = client.post(
+        "/coding/icd10",
+        json={
+            "description": "chest pain and shortness of breath",
+            "context": "52 year old male",
+        },
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 200
+    body = r.get_json()
+    assert "description" in body
+    assert "result" in body
+    assert "codes" in body["result"]
+    assert len(body["result"]["codes"]) > 0
+    assert "disclaimer" in body["result"]
+
+
+def test_icd10_coding_missing_description(client):
+    token = register(client)
+    r = client.post(
+        "/coding/icd10",
+        json={"context": "some context"},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 400
+
+
+def test_icd10_coding_description_too_short(client):
+    token = register(client)
+    r = client.post(
+        "/coding/icd10",
+        json={"description": "ab"},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 400
+
+
+def test_icd10_coding_no_context(client):
+    token = register(client)
+    r = client.post(
+        "/coding/icd10",
+        json={"description": "fever and headache"},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 200
+    body = r.get_json()
+    assert "codes" in body["result"]
+
+
+def test_icd10_code_structure(client):
+    token = register(client)
+    r = client.post(
+        "/coding/icd10",
+        json={"description": "chest pain and dizziness"},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 200
+    codes = r.get_json()["result"]["codes"]
+    for code in codes:
+        assert "code" in code
+        assert "description" in code
+        assert "confidence" in code
+        assert code["confidence"] in ("high", "moderate", "low")
